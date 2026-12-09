@@ -3659,3 +3659,37 @@ de endpoint (`/v1/agent`) em 27/09 e o adaptador precisa ser reescrito
 antes de ligar. Um dos repositórios afirma que a política do Google proíbe
 mostrar dado do Planejador de Palavras-chave fora de campanha - não
 conferido, e precisa ser antes de vender volume de busca como recurso.
+
+## 82. Páginas que o Google mostra e ninguém clica - e o que o dado desmentiu
+
+Pedido do dono (09/12): o maior problema é a demora em ver avanço de SEO.
+A aposta da tela nova era a mais rápida do manual: página que já tem
+impressão e não tem clique se resolve trocando título e descrição, em dias.
+
+`paginasSemClique` (função pura) cruza a posição de cada página com o CTR
+médio de mercado (Backlinko) e mostra o ganho se chegar à METADE dessa
+média - meta conservadora de propósito. "Sugerir títulos" (`/api/titulos`)
+lê o título atual da página (fetch com guarda de SSRF), pega as buscas reais
+que a mostram e pede ao Claude três opções no idioma da página. Copiar, não
+aplicar: a página costuma ser do site do cliente, que o app não toca.
+
+**O dado desmentiu a premissa.** A DataKnow tem 18 mil impressões em 90
+dias com CTR de 0,2%, e parecia caso clássico de título fraco. Não é: a
+posição média é 31. Por faixa (90 dias, consulta × página):
+
+| Posição | Impressões | Cliques |
+|---|---|---|
+| 1-10 | 476 | 4 |
+| 11-20 | 3.321 | 0 |
+| 21-50 | 13.188 | 27 |
+
+Só uma página passa no filtro (posição ≤ 20 e 50+ impressões), com ganho de
+~4 cliques. O clique baixo é problema de posição. A tela fica, porque está
+certa e passa a importar quando as páginas subirem; a alavanca de curto
+prazo da DataKnow é a página 2 (3.321 impressões, zero clique), quase toda
+em termos comerciais do site principal ("agencia performance marketing"
+16-19, "crm a medida" 12, "agencia facebook ads" 20). O blog, com 23
+impressões em 90 dias, não é alavanca de curto prazo.
+
+Lição registrada: média de CTR esconde a distribuição de posição. Antes de
+prometer ganho por título, olhar a faixa.

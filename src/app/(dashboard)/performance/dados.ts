@@ -6,6 +6,11 @@ import {
 } from "@/lib/google/search-console";
 import { resumirIndexacao, type Indexacao } from "@/lib/google/indexacao";
 import { compararPeriodos, type Movimento } from "@/lib/google/movimento";
+import { paginasSemClique, type PaginaSemClique } from "@/lib/google/cliques";
+
+/** O que mudou, mais as páginas que aparecem e não recebem clique - as duas
+ *  leituras saem das mesmas cinco consultas ao Google. */
+export type Movimentacao = Movimento & { semClique: PaginaSemClique[] };
 import {
   montarDesempenho,
   type Desempenho,
@@ -135,7 +140,7 @@ const lerMovimento = unstable_cache(
     periodo: Periodo,
     paginaContem: string | null,
     hoje: string,
-  ): Promise<Movimento> => {
+  ): Promise<Movimentacao> => {
     const ate = diasAntes(hoje, DIAS_SEM_DADO);
     const desde = diasAntes(ate, periodo - 1);
     const ateAntes = diasAntes(desde, 1);
@@ -150,9 +155,12 @@ const lerMovimento = unstable_cache(
         consultarDesempenho({ ...antes, dimensao: "page" }),
         consultarDesempenho({ ...agora, dimensao: "query", segunda: "page" }),
       ]);
-    return compararPeriodos({ consultasAgora, consultasAntes, paginasAgora, paginasAntes, consultaPagina });
+    return {
+      ...compararPeriodos({ consultasAgora, consultasAntes, paginasAgora, paginasAntes, consultaPagina }),
+      semClique: paginasSemClique(paginasAgora, consultaPagina),
+    };
   },
-  ["movimento-google-v3"],
+  ["movimento-google-v4"],
   { revalidate: 1800 },
 );
 
@@ -163,7 +171,7 @@ export async function carregarMovimento(params: {
   periodo: Periodo;
   escopo: Escopo;
   hoje: string;
-}): Promise<Movimento | null> {
+}): Promise<Movimentacao | null> {
   const { workspaceId, blog, periodo, escopo, hoje } = params;
   const filtro = escopo === "blog" ? enderecoDoBlog(blog) : null;
   return lerMovimento(workspaceId, blog.gsc_property!, periodo, filtro, hoje).catch((err) => {

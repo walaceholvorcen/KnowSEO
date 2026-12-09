@@ -358,3 +358,65 @@ ${
 
   return response.parsed_output;
 }
+
+// ----------------------------------------------------------------------------
+// TÍTULOS QUE PEDEM CLIQUE
+// ----------------------------------------------------------------------------
+// A página já aparece no Google e quase ninguém clica. O título novo sai das
+// buscas REAIS que mostram a página (Search Console), não de palpite: é o
+// texto que a pessoa digitou que ela procura no resultado.
+const TitulosSchema = z.object({
+  opcoes: z
+    .array(
+      z.object({
+        titulo: z.string().describe("Título para a busca, até 60 caracteres, com o termo principal no começo."),
+        descricao: z.string().describe("Meta description de 120 a 155 caracteres: o que a pessoa ganha ao clicar, com um fato concreto."),
+        porque: z.string().describe("Em uma frase, em português do Brasil: por que este título deve ganhar mais cliques que o atual."),
+      }),
+    )
+    .min(3)
+    .max(3),
+});
+
+export type OpcaoDeTitulo = z.infer<typeof TitulosSchema>["opcoes"][number];
+
+export async function sugerirTitulos(params: {
+  blog: Blog;
+  dna: BrandDna | null;
+  pagina: string;
+  tituloAtual: string | null;
+  descricaoAtual: string | null;
+  consultas: string[];
+  posicao: number;
+}): Promise<OpcaoDeTitulo[]> {
+  const client = getAnthropicClient();
+  const { blog, dna, pagina, tituloAtual, descricaoAtual, consultas, posicao } = params;
+
+  const response = await client.messages.parse({
+    model: MODEL,
+    max_tokens: 4000,
+    system: [
+      { type: "text", text: buildBrandSystemPrompt(blog, dna), cache_control: { type: "ephemeral" } },
+    ],
+    output_config: { effort: "low", format: zodOutputFormat(TitulosSchema) },
+    messages: [
+      {
+        role: "user",
+        content: `Esta página aparece no Google na posição média ${posicao.toFixed(1)}, mas quase ninguém clica nela.
+
+Página: ${pagina}
+Título atual: ${tituloAtual ?? "(sem título)"}
+Descrição atual: ${descricaoAtual ?? "(sem descrição)"}
+Buscas que mais mostram a página: ${consultas.length ? consultas.map((c) => `"${c}"`).join(", ") : "(sem dado)"}
+
+Escreva 3 opções de título e descrição para o resultado da busca, NO MESMO IDIOMA da página e das buscas. Regras:
+- Use as palavras da busca principal no começo do título: é o que a pessoa procura com os olhos.
+- Prometa só o que a página entrega. Nada de "o melhor", "líder", "nº 1" sem prova.
+- As 3 opções devem ser diferentes de verdade (ângulo de preço, de rapidez, de resultado, de pergunta), não a mesma frase reescrita.
+- Sem caixa alta e sem emoji.`,
+      },
+    ],
+  });
+
+  return response.parsed_output?.opcoes ?? [];
+}

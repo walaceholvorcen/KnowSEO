@@ -14,7 +14,8 @@ import {
   type LinhaDoGoogle,
   type Periodo,
 } from "@/lib/google/desempenho";
-import type { Escopo, TelaDeDesempenho } from "./dados";
+import type { Escopo, Movimentacao, TelaDeDesempenho } from "./dados";
+import { SemClique } from "./sem-clique";
 import type { Indexacao } from "@/lib/google/indexacao";
 import { semMovimento, type Movimento } from "@/lib/google/movimento";
 
@@ -49,7 +50,7 @@ export function DesempenhoBoard({
   /** Null quando não há o que conferir (ver carregarIndexacao). */
   indexacao: Indexacao | null;
   /** Null quando o Google falhou nesta leitura: a seção some, o resto fica. */
-  movimento: Movimento | null;
+  movimento: Movimentacao | null;
 }) {
   const [metrica, setMetrica] = useState<Metrica>("cliques");
   const { desempenho: d, consultas, paginas } = tela;
@@ -203,6 +204,10 @@ export function DesempenhoBoard({
           )}
         </div>
       </div>
+
+      {movimento && movimento.semClique.length > 0 && (
+        <SemClique paginas={movimento.semClique} nomeDoPeriodo={nomeDoPeriodo} />
+      )}
 
       {movimento && <OQueMudou movimento={movimento} nomeDoPeriodo={nomeDoPeriodo} />}
 
