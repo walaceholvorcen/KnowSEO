@@ -16,11 +16,9 @@ export default async function AgenciaPage() {
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims?.sub) redirect("/login");
 
-  // Quem não é administrador não tem o que ver aqui: volta para a própria
-  // conta. Antes da migração 0024 a função não existe, o resultado é nulo e
-  // todo mundo cai neste mesmo caminho.
+  // Mesma regra de requireUserAndWorkspace: só `true` entra.
   const { data: admin } = await supabase.rpc("eh_admin_da_agencia");
-  if (admin !== true) redirect("/dashboard");
+  if (admin !== true) redirect("/sem-acesso");
 
   const [subcontas, fuso] = await Promise.all([
     carregarSubcontas(supabase),

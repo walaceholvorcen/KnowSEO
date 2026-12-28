@@ -1,7 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import type { Blog, BrandDna } from "@/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { AiQuery, Blog, BrandDna } from "@/types";
 import { paisDoBlog } from "@/lib/keywords/metricas";
 import { idiomaDoBlog } from "@/lib/idioma";
 
@@ -65,4 +66,34 @@ Reglas:
   });
 
   return response.parsed_output?.questions ?? [];
+}
+
+/** Gera e grava o conjunto ativo do blog. A tela e o robô semanal usam a
+ *  mesma função. Devolve vazio, sem mexer no conjunto atual, se a IA falhar. */
+export async function criarPerguntas(
+  supabase: SupabaseClient,
+  blog: Blog,
+  dna: BrandDna | null,
+): Promise<AiQuery[]> {
+  const perguntas = await generateProbeQuestions({ blog, dna });
+  if (!perguntas.length) return [];
+
+  // Substitui o conjunto anterior. Histórico de checagens é preservado
+  // (as perguntas antigas ficam inativas, não são apagadas).
+  await supabase.from("ai_queries").update({ active: false }).eq("blog_id", blog.id);
+  const { data, error } = await supabase
+    .from("ai_queries")
+    .upsert(
+      perguntas.map((q) => ({
+        blog_id: blog.id,
+        question: q.question,
+        intent: q.intent,
+        source: "ai" as const,
+        active: true,
+      })),
+      { onConflict: "blog_id,question" },
+    )
+    .select();
+  if (error) throw new Error(error.message);
+  return (data as AiQuery[]) ?? [];
 }

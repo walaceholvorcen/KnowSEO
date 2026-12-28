@@ -138,6 +138,20 @@ export function siteDoCliente(blog: {
   return site ? `https://${site}` : null;
 }
 
+/**
+ * As formas de escrever o site do cliente numa auditoria (com e sem www,
+ * http e https). A nota mostrada como "do cliente" só pode sair daqui: a
+ * última auditoria do blog pode ser de um concorrente ou de um prospect.
+ */
+export function enderecosDoSite(
+  blog: Parameters<typeof siteDoCliente>[0],
+): string[] | null {
+  const site = siteDoCliente(blog);
+  if (!site) return null;
+  const host = new URL(site).host.replace(/^www\./, "");
+  return [`https://${host}`, `https://www.${host}`, `http://${host}`, `http://www.${host}`];
+}
+
 /** A URL para mostrar em texto: sem o "https://". */
 export function semEsquema(url: string): string {
   return url.replace(/^https?:\/\//, "");

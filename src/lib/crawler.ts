@@ -5,12 +5,15 @@
 // que é um vetor clássico de SSRF - por isso todo host passa por
 // isPublicHttpUrl() antes de qualquer fetch.
 
+import { lookup } from "node:dns/promises";
+import { BlockList, isIP } from "node:net";
 import { tituloDaPagina } from "./titulo.ts";
 
 const MAX_URLS = 200;
 const MAX_TITLE_FETCHES = 60;
 const FETCH_TIMEOUT_MS = 8000;
 const CONCURRENCY = 8;
+const MAX_SALTOS = 5;
 
 export interface CrawledPage {
   url: string;
@@ -25,13 +28,21 @@ export interface CrawledPage {
 // ---------------------------------------------------------------------------
 // Proteção contra SSRF: só http/https em hosts públicos.
 // ---------------------------------------------------------------------------
-const BLOCKED_HOSTNAMES = new Set([
-  "localhost",
-  "127.0.0.1",
-  "0.0.0.0",
-  "::1",
-  "metadata.google.internal",
-]);
+const REDES_INTERNAS = new BlockList();
+for (const [rede, bits] of [
+  ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8],
+  ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16],
+  ["198.18.0.0", 15], ["224.0.0.0", 4], ["240.0.0.0", 4],
+] as const) {
+  REDES_INTERNAS.addSubnet(rede, bits, "ipv4");
+}
+
+/** IP de rede interna. Em IPv6 só a faixa pública (2000::/3) passa, e sem os
+ *  prefixos que carregam um IPv4 dentro (6to4, Teredo). */
+export function ipInterno(ip: string): boolean {
+  if (isIP(ip) === 4) return REDES_INTERNAS.check(ip, "ipv4");
+  return !/^[23]/i.test(ip) || /^(2002:|2001:0?:)/i.test(ip) || !/^[^:]{4}:/.test(ip);
+}
 
 export function isPublicHttpUrl(raw: string): boolean {
   let url: URL;
@@ -43,26 +54,24 @@ export function isPublicHttpUrl(raw: string): boolean {
 
   if (url.protocol !== "http:" && url.protocol !== "https:") return false;
 
-  const host = url.hostname.toLowerCase();
-  if (BLOCKED_HOSTNAMES.has(host)) return false;
-  if (host.endsWith(".localhost") || host.endsWith(".internal")) return false;
+  // O ponto final ("localhost.") é o mesmo host e escapava da comparação.
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (isIP(host)) return !ipInterno(host);
+  // Nome sem ponto só existe em rede interna.
+  if (!host.includes(".")) return false;
+  return !/\.(localhost|internal|local)$/.test(host);
+}
 
-  // Faixas privadas / link-local por IPv4 literal.
-  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (ipv4) {
-    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
-    if (a === 10 || a === 127 || a === 0) return false;
-    if (a === 192 && b === 168) return false;
-    if (a === 172 && b >= 16 && b <= 31) return false;
-    if (a === 169 && b === 254) return false;
-  }
-
-  // IPv6 privado/loopback em forma literal.
-  if (host.startsWith("[") || host.includes(":")) {
-    if (/^\[?(::1|fc|fd|fe80)/i.test(host)) return false;
-  }
-
-  return true;
+/** O nome é público; o endereço para onde ele aponta também precisa ser.
+ *  ponytail: o fetch resolve o nome de novo, então um DNS que muda de
+ *  resposta nesse instante ainda passa; fixar o IP na conexão exige undici
+ *  como dependência, vale se um dia gente de fora digitar endereço aqui. */
+async function apontaParaFora(url: string): Promise<boolean> {
+  if (!isPublicHttpUrl(url)) return false;
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+  if (isIP(host)) return true;
+  const ips = await lookup(host, { all: true });
+  return ips.length > 0 && ips.every((i) => !ipInterno(i.address));
 }
 
 const USER_AGENT = `Ranknow-Crawler/1.0 (+https://${
@@ -97,14 +106,26 @@ export async function fetchComStatus(
   redirect: RequestRedirect = "follow",
   userAgent = USER_AGENT,
 ): Promise<RespostaCrawler | null> {
-  if (!isPublicHttpUrl(url)) return null;
   try {
-    const res = await fetch(url, {
-      redirect,
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      headers: { "User-Agent": userAgent },
-    });
-    return { res, status: res.status, finalUrl: res.url || url };
+    const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+    let atual = url;
+    // Os saltos são seguidos à mão para conferir cada destino: um site
+    // público que redireciona para um endereço interno passava pela guarda,
+    // que só olhava o endereço digitado.
+    for (let salto = 0; salto <= MAX_SALTOS; salto++) {
+      if (!(await apontaParaFora(atual))) return null;
+      const res = await fetch(atual, {
+        redirect: "manual",
+        signal,
+        headers: { "User-Agent": userAgent },
+      });
+      const destino = res.headers.get("location");
+      if (redirect === "manual" || res.status < 300 || res.status > 399 || !destino) {
+        return { res, status: res.status, finalUrl: atual };
+      }
+      atual = new URL(destino, atual).toString();
+    }
+    return null;
   } catch {
     // Timeout, DNS, TLS: a requisição não chegou a acontecer. É diferente de
     // uma resposta de erro, e quem chama precisa poder distinguir.

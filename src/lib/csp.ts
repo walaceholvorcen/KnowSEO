@@ -44,11 +44,10 @@ export function politicaDeSeguranca(nonce: string, dev: boolean, app: string): s
   ].join("; ");
 }
 
-// Report-Only primeiro, como pede a revisão: a política é publicada e o
-// navegador informa o que ela bloquearia, sem bloquear. Depois de uma
-// semana sem violação legítima no log (/api/csp), troque para
-// "Content-Security-Policy" - é a única linha a mudar.
-export const CABECALHO_CSP = "Content-Security-Policy-Report-Only";
+// Bloqueia desde 28/12; antes só avisava (Report-Only). Conferida no navegador
+// com a versão final: painel inteiro, blog, relatório e login, sem violação.
+// Se algo legítimo for barrado, aparece no log (/api/csp).
+export const CABECALHO_CSP = "Content-Security-Policy";
 
 export function novoNonce(): string {
   return btoa(crypto.randomUUID());

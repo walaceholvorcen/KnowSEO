@@ -52,7 +52,7 @@ export default async function RelatorioPublico({
   const { data: blog } = await admin.from("blogs").select("*").eq("id", dados.blogId).maybeSingle();
   if (!blog) return <LinkInvalido />;
 
-  const { eventos, artigos, contexto } = await carregarRelatorio(admin, dados.blogId, periodo);
+  const { eventos, artigos, contexto } = await carregarRelatorio(admin, blog as Blog, periodo);
 
   return (
     <div className="min-h-full bg-slate-50 dark:bg-background">

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireUserAndWorkspace } from "@/lib/workspace";
 import { barrarSemLiberacao, barrarSeEstourou, LIMITES } from "@/lib/limite-de-uso";
-import { generateProbeQuestions } from "@/lib/ai-visibility/questions";
+import { mensagemDeFalhaDaIA } from "@/lib/ai-config";
+import { criarPerguntas } from "@/lib/ai-visibility/questions";
 import { getProvider } from "@/lib/ai-visibility/runner";
 import type { Blog, BrandDna } from "@/types";
 
@@ -39,42 +40,17 @@ export async function POST(request: Request) {
     .eq("blog_id", blogId)
     .maybeSingle();
 
-  const questions = await generateProbeQuestions({
-    blog: blog as Blog,
-    dna: dna as BrandDna | null,
-  });
-
-  if (!questions.length) {
-    return NextResponse.json({ error: "no questions generated" }, { status: 502 });
+  try {
+    const queries = await criarPerguntas(supabase, blog as Blog, dna as BrandDna | null);
+    if (!queries.length) {
+      return NextResponse.json({ error: "no questions generated" }, { status: 502 });
+    }
+    return NextResponse.json({ queries, count: queries.length });
+  } catch (err) {
+    console.error("[ai-visibility/questions] falha", err);
+    return NextResponse.json(
+      { error: mensagemDeFalhaDaIA(err, "Não foi possível gerar as perguntas agora. Tente de novo.") },
+      { status: 502 },
+    );
   }
-
-  // Um conjunto novo SUBSTITUI o anterior. Antes as perguntas se acumulavam
-  // (clicar duas vezes deixava trinta ativas), e como a nota é "citadas /
-  // total da rodada", o denominador mudava e a evolução deixava de ser
-  // comparável. As antigas ficam no banco, desativadas, porque o histórico
-  // de checagens aponta para elas.
-  await supabase
-    .from("ai_queries")
-    .update({ active: false })
-    .eq("blog_id", blogId);
-
-  const { data: inserted, error } = await supabase
-    .from("ai_queries")
-    .upsert(
-      questions.map((q) => ({
-        blog_id: blogId,
-        question: q.question,
-        intent: q.intent,
-        source: "ai" as const,
-        active: true,
-      })),
-      { onConflict: "blog_id,question" },
-    )
-    .select();
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({ queries: inserted, count: inserted?.length ?? 0 });
 }

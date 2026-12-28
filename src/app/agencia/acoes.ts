@@ -20,12 +20,6 @@ async function trabalharNa(subcontaId: string) {
   });
 }
 
-async function ehAdmin(): Promise<boolean> {
-  const supabase = await createClient();
-  const { data } = await supabase.rpc("eh_admin_da_agencia");
-  return data === true;
-}
-
 export async function entrarNaSubconta(subcontaId: string): Promise<void> {
   if (!UUID.test(subcontaId)) return;
 
@@ -50,16 +44,10 @@ export async function criarSubconta(
   _anterior: { erro: string | null },
   form: FormData,
 ): Promise<{ erro: string | null }> {
-  if (!(await ehAdmin())) {
-    return { erro: "Só administradores da agência criam subcontas." };
-  }
-
   const nome = String(form.get("nome") ?? "").trim();
   if (nome.length < 2) return { erro: "Dê um nome ao cliente." };
 
-  // O mesmo caminho do cadastro: a conta nasce e quem a criou entra como
-  // dono. Subconta sem dono nenhum ficaria aberta à regra "entre num
-  // workspace que ainda não tem ninguém" (migração 0015).
+  // Quem não é administrador é recusado dentro de criarWorkspace.
   const { erro, id } = await criarWorkspace(nome);
   if (erro || !id) return { erro: erro ?? "Não deu para criar a subconta." };
 

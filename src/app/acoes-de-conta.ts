@@ -1,21 +1,24 @@
 "use server";
 
-import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { slugify } from "@/lib/utils";
+import { origemDoApp } from "@/lib/blog-endereco";
 
 // Autenticação pelo servidor, nunca pelo navegador.
 //
 // O cookie de sessão do Supabase guarda o refresh token, que renova sozinho
 // e vale por meses. Enquanto o navegador falava direto com o Supabase, esse
 // cookie precisava ser legível por JavaScript - e qualquer XSS virava roubo
-// de conta durável. Com login, cadastro e troca de senha aqui, o cookie
+// de conta durável. Com login e troca de senha aqui, o cookie
 // passa a ser HttpOnly (src/lib/supabase/cookie.ts) e o navegador não toca
 // mais no token. Revisão de segurança de 17/09, item S1a.
 
 type Resultado = { erro: string | null };
 
-export async function entrar(email: string, senha: string): Promise<Resultado> {
+export async function entrar(
+  email: string,
+  senha: string,
+): Promise<Resultado & { pedeCodigo?: boolean }> {
   const supabase = await createClient();
   const tentar = () =>
     supabase.auth.signInWithPassword({
@@ -23,7 +26,7 @@ export async function entrar(email: string, senha: string): Promise<Resultado> {
       password: String(senha),
     });
 
-  let { error } = await tentar();
+  let { data, error } = await tentar();
   // O servidor de contas do Supabase pisca: uma vez devolveu 522 (o servidor
   // não respondeu) e a tela disse "<none>", que é o que o cliente da
   // biblioteca põe quando não há mensagem. Senha errada é 400 e não repete;
@@ -31,28 +34,13 @@ export async function entrar(email: string, senha: string): Promise<Resultado> {
   // de quem só quer entrar.
   if (error && (error.status ?? 0) >= 500) {
     await new Promise((r) => setTimeout(r, 700));
-    ({ error } = await tentar());
+    ({ data, error } = await tentar());
   }
-  return { erro: error?.message ?? null };
-}
-
-export async function cadastrar(
-  nome: string,
-  email: string,
-  senha: string,
-): Promise<Resultado & { confirmarEmail?: boolean }> {
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp({
-    email: String(email).trim(),
-    password: String(senha),
-  });
   if (error) return { erro: error.message };
-
-  // Confirmação de e-mail ligada no projeto: ainda não há sessão, e o
-  // workspace é criado no primeiro acesso (onboarding/workspace).
-  if (!data.session) return { erro: null, confirmarEmail: true };
-
-  return criarWorkspace(nome || String(email).split("@")[0]);
+  return {
+    erro: null,
+    pedeCodigo: data.user?.factors?.some((f) => f.status === "verified") ?? false,
+  };
 }
 
 // O dono do workspace é quem está na sessão, não um id vindo do formulário:
@@ -65,6 +53,10 @@ export async function criarWorkspace(
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return { erro: "Sessão expirada. Entre de novo." };
+  // Toda função exportada de um arquivo "use server" pode ser chamada de
+  // fora: a conferência mora aqui, e a policy da 0026 repete no banco.
+  const { data: admin } = await supabase.rpc("eh_admin_da_agencia");
+  if (admin !== true) return { erro: "Só administradores da agência criam subcontas." };
 
   const nomeFinal = String(nome).trim().slice(0, 80) || "Minha conta";
   // O id é gerado aqui (e não com .select() depois do insert): a policy de
@@ -87,16 +79,10 @@ export async function criarWorkspace(
 
 export async function pedirNovaSenha(email: string): Promise<Resultado> {
   const supabase = await createClient();
-  // A origem vem do pedido, não do formulário: o endereço do link no e-mail
-  // não pode ser escolhido por quem preenche o campo. O Supabase ainda
-  // confere contra a lista de redirecionamentos permitidos.
-  const h = await headers();
-  const origem =
-    h.get("origin") ??
-    `https://${process.env.NEXT_PUBLIC_APP_DOMAIN ?? h.get("host") ?? ""}`;
-
+  // Endereço fixo do app, nunca o cabeçalho do pedido: quem pede a senha de
+  // outra pessoa não escolhe para onde o link dela aponta.
   const { error } = await supabase.auth.resetPasswordForEmail(String(email).trim(), {
-    redirectTo: `${origem}/api/auth/confirmar?destino=/nova-senha`,
+    redirectTo: `${origemDoApp()}/api/auth/confirmar?destino=/nova-senha`,
   });
   return { erro: error?.message ?? null };
 }
@@ -116,4 +102,62 @@ export async function trocarSenha(senha: string): Promise<Resultado> {
 export async function sair(): Promise<void> {
   const supabase = await createClient();
   await supabase.auth.signOut();
+}
+
+// ---------------------------------------------------------------------------
+// Confirmação em duas etapas (aplicativo autenticador). Quem ligou só vira
+// administrador depois do código: a regra está em eh_admin_da_agencia(), no
+// banco (migração 0026). Aqui é só o caminho até lá.
+// ---------------------------------------------------------------------------
+
+/** Confere o código. Sem `fatorId`, usa o fator já ligado (tela de login). */
+export async function confirmarCodigo(
+  codigo: string,
+  fatorId?: string,
+): Promise<Resultado> {
+  const code = String(codigo).replace(/\D/g, "");
+  if (code.length !== 6) return { erro: "O código tem 6 números." };
+  const supabase = await createClient();
+  let factorId = fatorId;
+  if (!factorId) {
+    const { data, error } = await supabase.auth.mfa.listFactors();
+    if (error) return { erro: error.message };
+    factorId = data.totp[0]?.id;
+  }
+  if (!factorId) return { erro: "Sua conta não tem as duas etapas ligadas." };
+  const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
+  return { erro: error?.message ?? null };
+}
+
+/** Gera o QR code. Só passa a valer depois de confirmarCodigo(). */
+export async function iniciarDuasEtapas(): Promise<
+  Resultado & { fatorId?: string; qr?: string; chave?: string }
+> {
+  const supabase = await createClient();
+  const { data: fatores, error: erroLista } = await supabase.auth.mfa.listFactors();
+  if (erroLista) return { erro: erroLista.message };
+  if (fatores.totp.length) return { erro: "As duas etapas já estão ligadas." };
+  // Tentativa anterior abandonada no meio impede criar outra.
+  for (const f of fatores.all.filter((f) => f.status === "unverified")) {
+    await supabase.auth.mfa.unenroll({ factorId: f.id });
+  }
+  const { data, error } = await supabase.auth.mfa.enroll({
+    factorType: "totp",
+    issuer: "Ranknow",
+    friendlyName: "Ranknow",
+  });
+  if (error) return { erro: error.message };
+  return { erro: null, fatorId: data.id, qr: data.totp.qr_code, chave: data.totp.secret };
+}
+
+/** O Supabase só aceita desligar numa sessão que já digitou o código. */
+export async function desligarDuasEtapas(): Promise<Resultado> {
+  const supabase = await createClient();
+  const { data, error: erroLista } = await supabase.auth.mfa.listFactors();
+  if (erroLista) return { erro: erroLista.message };
+  for (const f of data.totp) {
+    const { error } = await supabase.auth.mfa.unenroll({ factorId: f.id });
+    if (error) return { erro: error.message };
+  }
+  return { erro: null };
 }

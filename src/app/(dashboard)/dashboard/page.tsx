@@ -11,7 +11,7 @@ export default async function DashboardHomePage() {
   const blog = await getBlogAtivo(supabase, workspace.id);
   if (!blog) redirect("/onboarding");
 
-  const dados = await carregarInicio(supabase, blog.id);
+  const dados = await carregarInicio(supabase, blog);
 
   const gargalo = encontrarGargalo({
     notaGoogle: dados.notaGoogle,

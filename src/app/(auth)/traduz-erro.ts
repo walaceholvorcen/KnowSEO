@@ -15,7 +15,7 @@ export function traduzErroAuth(mensagem: string): string {
   }
   // O mínimo e a regra de composição moram no Supabase (Authentication →
   // Email): 10 caracteres, com minúscula, maiúscula e número. Mudou lá,
-  // muda aqui e no placeholder do cadastro e da nova senha.
+  // muda aqui e no placeholder da nova senha.
   if (m.includes("password should be at least")) {
     return "A senha precisa ter pelo menos 10 caracteres.";
   }
@@ -24,6 +24,12 @@ export function traduzErroAuth(mensagem: string): string {
   }
   if (m.includes("weak") || m.includes("pwned") || m.includes("leaked")) {
     return "Esta senha já apareceu em vazamentos na internet. Escolha outra.";
+  }
+  if (m.includes("invalid totp") || m.includes("mfa_verification")) {
+    return "Código errado ou vencido. Digite o que aparece agora no aplicativo.";
+  }
+  if (m.includes("aal2")) {
+    return "Digite o código do aplicativo antes de fazer esta mudança.";
   }
   if (m.includes("rate limit") || m.includes("too many")) {
     return "Muitas tentativas seguidas. Espere um minuto e tente de novo.";

@@ -95,8 +95,7 @@ test("depois de 8 semanas vira manutenção; revisão mensal atrasada", () => {
   assert.equal(j.ganhoGoogle, null);
 });
 
-test("acompanhamento ativo agenda para a próxima segunda às 7h UTC", () => {
-  // 11/09/2026 é sexta-feira.
+test("acompanhamento ativo: vencida roda no disparo seguinte; em dia, uma semana depois", () => {
   const j = montarJornada({
     historico: [aud("2026-06-01T00:00:00Z", 95, false)],
     abertosPrioridade: 0,
@@ -104,9 +103,18 @@ test("acompanhamento ativo agenda para a próxima segunda às 7h UTC", () => {
     acompanhamentoAtivo: true,
     fuso: "UTC",
   })!;
-  assert.equal(j.proxima.quando, "2026-09-14T07:00:00.000Z");
+  assert.equal(j.proxima.quando, "2026-09-12T07:00:00.000Z");
   assert.equal(j.proxima.automatica, true);
   assert.equal(j.proxima.atrasada, false);
+
+  const emDia = montarJornada({
+    historico: [aud("2026-12-28T07:28:00Z", 95, false)],
+    abertosPrioridade: 0,
+    agora: new Date("2026-12-29T12:00:00Z"),
+    acompanhamentoAtivo: true,
+    fuso: "UTC",
+  })!;
+  assert.equal(emDia.proxima.quando, "2027-01-04T07:00:00.000Z");
 });
 
 test("sem histórico não há jornada", () => {

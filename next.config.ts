@@ -4,7 +4,7 @@ import type { NextConfig } from "next";
 // item S5. A CSP mora no proxy.ts, porque precisa de um nonce novo a cada
 // pedido e aqui tudo é fixo.
 const CABECALHOS = [
-  // Enquanto a CSP estiver em Report-Only, o frame-ancestors dela só avisa.
+  // Repete o frame-ancestors da CSP para navegador antigo.
   // É este cabeçalho que de fato impede outro site de embutir o painel num
   // iframe (clickjacking). SAMEORIGIN, e não DENY: a prévia do editor é um
   // iframe da própria origem.
@@ -37,6 +37,8 @@ const assetPrefix =
     : undefined);
 
 const nextConfig: NextConfig = {
+  // Não anuncia a tecnologia: robô de invasão escolhe alvo por este cabeçalho.
+  poweredByHeader: false,
   assetPrefix,
   async headers() {
     return [

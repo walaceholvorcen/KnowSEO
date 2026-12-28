@@ -62,10 +62,9 @@ o mercado espanhol.
 1. Crie um projeto em [supabase.com](https://supabase.com).
 2. Em **SQL Editor**, rode o conteúdo de
    `supabase/migrations/0001_init.sql`.
-3. Em **Authentication > Providers**, mantenha "Email" habilitado. Para
-   testar mais rápido em dev, desative "Confirm email" em
-   **Authentication > Settings** (senão todo signup exige clicar num link
-   de confirmação).
+3. Em **Authentication > Providers**, mantenha "Email" habilitado. Em
+   **Authentication > Settings**, desligue "Allow new users to sign up":
+   a ferramenta é só da equipe, e cada pessoa entra por `agencia_admins`.
 4. Copie **Project URL**, **anon public key** e **service_role key** de
    **Project Settings > API**.
 
@@ -109,7 +108,7 @@ npm run dev
 ```
 src/
   app/
-    (auth)/login, (auth)/signup      - autenticação
+    (auth)/login, (auth)/sem-acesso  - autenticação
     onboarding/                      - criação do primeiro blog
     (dashboard)/                     - painel: início, conteúdos,
                                        estratégia, relatórios, config

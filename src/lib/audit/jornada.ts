@@ -71,14 +71,13 @@ import { formatarData } from "../datas.ts";
 const somarDias = (iso: string, dias: number) =>
   new Date(new Date(iso).getTime() + dias * DIA).toISOString();
 
-/** Próxima segunda-feira 07:00 UTC - o horário do cron em vercel.json. */
-function proximaSegunda(agora: Date): string {
-  const d = new Date(
-    Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), agora.getUTCDate(), 7),
-  );
-  const faltam = (8 - d.getUTCDay()) % 7;
-  d.setUTCDate(d.getUTCDate() + faltam);
-  if (d.getTime() <= agora.getTime()) d.setUTCDate(d.getUTCDate() + 7);
+/** Primeiro disparo diário do robô (07:00 UTC, vercel.json) com a última
+ *  auditoria já vencida (6,5 dias, como em api/cron/semanal). */
+function proximaRodada(ultima: string, agora: Date): string {
+  const vence = Math.max(new Date(ultima).getTime() + 6.5 * DIA, agora.getTime());
+  const d = new Date(vence);
+  d.setUTCHours(7, 0, 0, 0);
+  if (d.getTime() < vence) d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString();
 }
 
@@ -212,7 +211,7 @@ export function montarJornada({
 
     if (acompanhamentoAtivo) {
       proxima = {
-        quando: proximaSegunda(agora),
+        quando: proximaRodada(ultima.created_at, agora),
         resumo: "Automática, semanal",
         motivo: `${motivo} O acompanhamento automático já rodou e reaudita o site uma vez por semana, sem você precisar clicar.`,
         automatica: true,

@@ -1,3 +1,4 @@
+import { enderecosDoSite } from "@/lib/blog-endereco";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { extractDomain, isDirectory } from "@/lib/citation";
 import {
@@ -5,7 +6,7 @@ import {
   perguntasDaRodada,
   type CheckMin,
 } from "@/lib/ai-visibility/resumo";
-import type { AnalyticsEvent } from "@/types";
+import type { Blog, AnalyticsEvent } from "@/types";
 
 // Quantos dias de operação o Início enxerga. O mesmo número vale para o
 // total de visitas, para as barras por dia e para o texto das linhas -
@@ -72,11 +73,21 @@ export interface DadosInicio {
 // outra também mostra.
 export async function carregarInicio(
   supabase: SupabaseClient,
-  blogId: string,
+  blog: Blog,
 ): Promise<DadosInicio> {
+  const blogId = blog.id;
+  const doCliente = enderecosDoSite(blog);
   const desde = new Date();
   desde.setHours(0, 0, 0, 0);
   desde.setDate(desde.getDate() - (DIAS_JANELA - 1));
+
+  // Só o site do cliente: auditar um prospect por este blog não pode virar a
+  // nota do cliente na tela de Início.
+  const feitas = supabase
+    .from("site_audits")
+    .select("id,site_url,score_google,score_ai,status,created_at")
+    .eq("blog_id", blogId)
+    .eq("status", "done");
 
   const [
     { data: audits },
@@ -91,11 +102,7 @@ export async function carregarInicio(
     { data: pautasTopo },
     { data: analises },
   ] = await Promise.all([
-    supabase
-      .from("site_audits")
-      .select("id,site_url,score_google,score_ai,status,created_at")
-      .eq("blog_id", blogId)
-      .eq("status", "done")
+    (doCliente ? feitas.in("site_url", doCliente) : feitas)
       .order("created_at", { ascending: false })
       .limit(5),
     supabase

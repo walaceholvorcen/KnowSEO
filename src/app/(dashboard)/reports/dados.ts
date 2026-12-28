@@ -1,3 +1,5 @@
+import { enderecosDoSite } from "@/lib/blog-endereco";
+import type { Blog } from "@/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Evento, Periodo } from "@/lib/relatorio";
 
@@ -47,13 +49,17 @@ export type Contexto = {
   geo: { citadas: number; perguntas: number; rival: string | null } | null;
 };
 
-async function contextoDoBlog(supabase: SupabaseClient, blogId: string): Promise<Contexto> {
+async function contextoDoBlog(supabase: SupabaseClient, blog: Blog): Promise<Contexto> {
+  const blogId = blog.id;
+  // O relatório vai para o cliente: só a nota do site dele (ver enderecosDoSite).
+  const doCliente = enderecosDoSite(blog);
+  const feitas = supabase
+    .from("site_audits")
+    .select("score_google,score_ai,created_at")
+    .eq("blog_id", blogId)
+    .eq("status", "done");
   const [{ data: auditorias }, { data: checks }] = await Promise.all([
-    supabase
-      .from("site_audits")
-      .select("score_google,score_ai,created_at")
-      .eq("blog_id", blogId)
-      .eq("status", "done")
+    (doCliente ? feitas.in("site_url", doCliente) : feitas)
       .order("created_at", { ascending: false })
       .limit(2),
     // Só a rodada mais recente: o campo run_id agrupa, e a lista já vem em
@@ -92,7 +98,8 @@ async function contextoDoBlog(supabase: SupabaseClient, blogId: string): Promise
   };
 }
 
-export async function carregarRelatorio(supabase: SupabaseClient, blogId: string, periodo: Periodo) {
+export async function carregarRelatorio(supabase: SupabaseClient, blog: Blog, periodo: Periodo) {
+  const blogId = blog.id;
   const [eventos, { data: artigos }, contexto] = await Promise.all([
     eventosDoPeriodo(supabase, blogId, periodo),
     supabase
@@ -100,7 +107,7 @@ export async function carregarRelatorio(supabase: SupabaseClient, blogId: string
       .select("id, title, slug, published_at, keywords(keyword)")
       .eq("blog_id", blogId)
       .eq("status", "published"),
-    contextoDoBlog(supabase, blogId),
+    contextoDoBlog(supabase, blog),
   ]);
   return { eventos, artigos: (artigos as unknown as ArtigoDoRelatorio[]) ?? [], contexto };
 }

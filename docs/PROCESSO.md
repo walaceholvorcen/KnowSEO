@@ -3693,3 +3693,39 @@ impressões em 90 dias, não é alavanca de curto prazo.
 
 Lição registrada: média de CTR esconde a distribuição de posição. Antes de
 prometer ganho por título, olhar a faixa.
+
+## 83. Deixa de ser SaaS: só a equipe entra (28/12)
+
+Decisão do dono: o Ranknow passa a ser ferramenta interna da agência.
+Cliente não tem login. Isso inverte a pergunta da segurança: não é mais
+"um cliente vê o outro?", é "quem não é da equipe vê alguma coisa?".
+
+**Acesso.** Cadastro, onboarding de workspace e confirmação de cadastro
+saíram do código. Uma função do banco decide tudo, `eh_admin_da_agencia()`
+(migração 0026): estar em `agencia_admins` e, se a pessoa ligou as duas
+etapas, ter digitado o código nesta sessão. `auth_workspace_ids()` depende
+dela, então todas as policies herdaram a regra sem serem reescritas. Conta
+válida fora da lista cai em `/sem-acesso`, e no banco não lê nada.
+
+**Duas etapas.** Em Configurações → Segurança, por pessoa. Celular perdido:
+apagar o fator do usuário no painel do Supabase.
+
+**Prova.** As 26 migrações num Postgres descartável, com quatro tipos de
+intruso contra as 21 tabelas: 17 furos antes da 0026, zero depois. Todas as
+telas e rotas da versão final pedidas sem login, com conta de fora e com
+senha certa sem o código: nenhuma abriu. `scripts/isolamento.mjs` repete a
+parte do banco em produção (cria e apaga contas descartáveis).
+
+**Outros reparos.** Next 16.5.3 e dependências (7 falhas conhecidas → 0 em
+produção). O leitor de sites confere cada redirecionamento e o IP por trás
+do nome. O contador de visitas recusa lixo. A CSP passou a bloquear.
+
+**Efetividade.** O robô semanal reauditava o último endereço digitado, e
+dois dos três blogs mediam o site de outra empresa. Agora audita sempre o
+site do cliente, e Início e Relatórios só mostram nota desse site. Passou a
+disparar todo dia, com cada cliente vencendo de sete em sete: antes ele
+cortava a lista em cinco e o sexto cliente nunca seria acompanhado. Cliente
+sem perguntas de Raio X ganha as dele sozinho.
+
+Limites de quantidade por hora ficaram como estão: com só a equipe dentro,
+não protegem de ninguém.

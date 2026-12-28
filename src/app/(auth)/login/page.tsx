@@ -20,7 +20,7 @@ export default function LoginPage() {
     setLoading(true);
     setError(null);
 
-    const { erro } = await entrar(email, password);
+    const { erro, pedeCodigo } = await entrar(email, password);
 
     if (erro) {
       setError(traduzErroAuth(erro));
@@ -28,7 +28,7 @@ export default function LoginPage() {
       return;
     }
 
-    router.push("/dashboard");
+    router.push(pedeCodigo ? "/login/codigo" : "/dashboard");
     router.refresh();
   }
 
@@ -38,7 +38,7 @@ export default function LoginPage() {
         Entrar
       </h1>
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-        Acesse o painel da sua marca.
+        Acesso restrito à equipe.
       </p>
 
       <form onSubmit={handleSubmit} className="mt-8 space-y-4">
@@ -110,15 +110,6 @@ export default function LoginPage() {
         </button>
       </form>
 
-      <p className="mt-8 text-center text-sm text-slate-500 dark:text-slate-400">
-        Ainda não tem conta?{" "}
-        <Link
-          href="/signup"
-          className="font-medium text-cobalto-600 dark:text-cobalto-300 hover:underline"
-        >
-          Criar conta grátis
-        </Link>
-      </p>
     </div>
   );
 }

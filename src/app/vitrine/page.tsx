@@ -70,7 +70,7 @@ export default async function Vitrine({
   let conteudo: React.ReactNode = null;
 
   if (tela === "inicio") {
-    const dados = await carregarInicio(admin, blog.id);
+    const dados = await carregarInicio(admin, blog);
     const gargalo = encontrarGargalo({
       notaGoogle: dados.notaGoogle,
       pautasAbertas: dados.pautas,
@@ -336,7 +336,7 @@ export default async function Vitrine({
 
   if (tela === "reports") {
     const periodo = lerPeriodo({ dias: "90" });
-    const { eventos, artigos, contexto } = await carregarRelatorio(admin, blog.id, periodo);
+    const { eventos, artigos, contexto } = await carregarRelatorio(admin, blog, periodo);
     conteudo = (
       <Relatorio
         blog={blog}

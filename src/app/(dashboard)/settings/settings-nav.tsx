@@ -11,6 +11,7 @@ const TABS = [
   { href: "/settings/blog", label: "Blog" },
   { href: "/settings/integrations", label: "Integrações" },
   { href: "/settings/interface", label: "Interface" },
+  { href: "/settings/seguranca", label: "Segurança" },
 ];
 
 export function SettingsNav() {

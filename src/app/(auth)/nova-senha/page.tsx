@@ -29,6 +29,13 @@ export default function NovaSenhaPage() {
 
     const { erro: falha } = await trocarSenha(senha);
 
+    // Com as duas etapas ligadas, o link do e-mail sozinho não troca a senha:
+    // senão quem invade a caixa de entrada entra sem o código.
+    if (falha?.toLowerCase().includes("aal2")) {
+      router.push("/login/codigo?destino=/nova-senha");
+      return;
+    }
+
     if (falha) {
       setErro(traduzErroAuth(falha));
       setCarregando(false);

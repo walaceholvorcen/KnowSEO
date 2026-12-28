@@ -7,8 +7,9 @@ import { BLOG_COOKIE, SUBCONTA_COOKIE } from "@/lib/blog-cookie";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Cliente: 1 usuário -> a conta dele. Administrador da agência (migração
-// 0024): enxerga todas e trabalha na subconta que escolheu em /agencia.
+// Ferramenta interna (migração 0026): só administrador da agência entra. Quem
+// tem login mas não é administrador - ou é, e ainda não digitou o código das
+// duas etapas - vai para /sem-acesso, que sabe distinguir os dois casos.
 //
 // Isto roda antes de qualquer tela do painel mostrar alguma coisa, então
 // cada ida ao banco aqui é espera que o cliente sente como "travou":
@@ -18,7 +19,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // - getClaims(): confere o token localmente (chave assimétrica) em vez de
 //   perguntar ao servidor de autenticação, que levava 300-700ms medidos.
 //   As consultas seguintes continuam protegidas pelo RLS no banco.
-// - vínculo e workspace numa consulta só, pelo relacionamento.
 export const requireUserAndWorkspace = cache(async () => {
   const supabase = await createClient();
 
@@ -34,47 +34,24 @@ export const requireUserAndWorkspace = cache(async () => {
     email: typeof claims.email === "string" ? claims.email : null,
   };
 
-  // Três perguntas de uma vez, para o painel da agência não somar espera:
-  // de que conta a pessoa é, se ela é administradora da agência, e - quando
-  // há uma subconta escolhida no cookie - se essa subconta existe para ela.
-  //
   // O cookie é editável pelo visitante, então quem decide é o banco: a
-  // leitura passa pela RLS, que só devolve a linha a quem é membro ou
-  // administrador. Um id de outro cliente posto à mão volta vazio e cai na
-  // conta da própria pessoa, sem erro na cara.
+  // leitura passa pela RLS, que só devolve a linha a administrador.
   const escolhida = (await cookies()).get(SUBCONTA_COOKIE)?.value;
-  const [{ data: membership }, { data: ehAdmin }, daSubconta] = await Promise.all([
-    supabase
-      .from("workspace_members")
-      .select("workspace:workspaces(*)")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: true })
-      .limit(1)
-      .maybeSingle(),
-    // Antes da migração 0024 a função não existe: o erro vira "não é
-    // administrador" e o painel segue como sempre foi.
+  const [{ data: admin }, daSubconta] = await Promise.all([
     supabase.rpc("eh_admin_da_agencia"),
     escolhida && UUID.test(escolhida)
       ? supabase.from("workspaces").select("*").eq("id", escolhida).maybeSingle()
       : null,
   ]);
 
-  const admin = ehAdmin === true;
-  const propria = (membership as { workspace: Workspace | null } | null)
-    ?.workspace;
-  // Administrador sem subconta escolhida não cai numa conta qualquer das
-  // várias que enxerga: volta ao painel central para escolher.
-  const workspace =
-    (daSubconta?.data as Workspace | null) ?? (admin ? null : propria);
+  // Só `true` passa: erro, nulo ou banco fora do ar fecham a porta.
+  if (admin !== true) redirect("/sem-acesso");
 
-  if (!workspace) {
-    if (admin) redirect("/agencia");
-    // Usuário autenticado mas sem workspace ainda (edge case raro - o
-    // signup normalmente já cria um). Manda para o fluxo de criação.
-    redirect("/onboarding/workspace");
-  }
+  // Sem subconta escolhida não se cai num cliente qualquer: escolhe-se.
+  const workspace = daSubconta?.data as Workspace | null | undefined;
+  if (!workspace) redirect("/agencia");
 
-  return { supabase, user, workspace, admin };
+  return { supabase, user, workspace };
 });
 
 export const getWorkspaceBlogs = cache(

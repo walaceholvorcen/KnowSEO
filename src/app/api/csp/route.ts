@@ -1,5 +1,5 @@
-// Onde o navegador avisa o que a CSP bloquearia (src/lib/csp.ts). Vai para
-// o log da Vercel: é a leitura da semana em Report-Only antes de a política
+// Onde o navegador avisa o que a CSP bloqueou (src/lib/csp.ts). Vai para
+// o log da Vercel: é onde ver se a política
 // passar a bloquear de verdade. Sem banco de propósito - é um sinal
 // temporário, e uma tabela aberta para POST anônimo viraria lixeira.
 export async function POST(request: Request) {
